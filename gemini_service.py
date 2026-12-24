@@ -5,13 +5,20 @@ import time
 
 import requests
 
-# Google retires older models for new API keys, so the model can be changed with GEMINI_MODEL.
-MODEL = (os.environ.get('GEMINI_MODEL') or 'gemini-3.8-flash').strip()
-API_URL = f'https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent'
-# Optional thinking level for the model ("low", "high"). Unset uses the model's default,
-# which measured faster than "low" for gemini-3.8-flash.
+# Measured in December 2026 for a 3-7 day trip: gemini-3.5-flash-lite answers in 7-10 s,
+# while gemini-3.8-flash took 2-2.5 minutes and was often "overloaded". The lite model
+# goes first; the others are only tried when it is busy or retired.
+# GEMINI_MODELS (comma-separated) puts other models at the front of the list. The older
+# GEMINI_MODEL setting is ignored on purpose, so a host still set to the slow model gets fast.
+DEFAULT_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.5-flash']
+MODELS = list(dict.fromkeys(
+    [m.strip() for m in (os.environ.get('GEMINI_MODELS') or '').split(',') if m.strip()] + DEFAULT_MODELS))
+MODEL = MODELS[0]
+API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models'
+# Optional thinking level ("low", "high"). Unset uses each model's default.
 THINKING_LEVEL = (os.environ.get('GEMINI_THINKING') or 'off').strip().lower()
-TIMEOUT_SECONDS = 180  # newer models can take 1.5+ minutes for a long trip
+TIMEOUT_SECONDS = 150  # total time allowed across all models
+PER_MODEL_TIMEOUT = 60
 
 
 class GeminiError(Exception):
@@ -120,27 +127,34 @@ def generate_plan(location, duration, budget, style):
     if THINKING_LEVEL != 'off':
         body['generationConfig']['thinkingConfig'] = {'thinkingLevel': THINKING_LEVEL}
 
-    def send():
+    deadline = time.time() + TIMEOUT_SECONDS
+
+    def send(model):
+        timeout = max(5, min(PER_MODEL_TIMEOUT, deadline - time.time()))
         try:
             return requests.post(
-                API_URL,
+                f'{API_BASE}/{model}:generateContent',
                 json=body,
                 headers={'Content-Type': 'application/json', 'x-goog-api-key': api_key},
-                timeout=TIMEOUT_SECONDS,
+                timeout=timeout,
             )
         except requests.RequestException:
-            raise GeminiError('Could not reach the Gemini API. Please try again.')
+            return None
 
-    response = send()
-    # Gemini sometimes answers "high demand" (503) or rate-limited (429); one quick retry
-    # usually gets through.
-    if response.status_code in (429, 503):
-        time.sleep(4)
-        response = send()
-    # A model without the thinking setting rejects it; ask again without it.
-    if response.status_code == 400 and 'thinking' in response.text.lower():
-        body['generationConfig'].pop('thinkingConfig', None)
-        response = send()
+    response = None
+    for model in MODELS:
+        if time.time() > deadline - 5:
+            break
+        response = send(model)
+        # A model without the thinking setting rejects it; ask again without it.
+        if response is not None and response.status_code == 400 and 'thinking' in response.text.lower():
+            body['generationConfig'].pop('thinkingConfig', None)
+            response = send(model)
+        # Busy (429/503), retired (404) or timed out: try the next model.
+        if response is not None and response.status_code not in (404, 429, 500, 503, 504):
+            break
+    if response is None:
+        raise GeminiError('Could not reach the Gemini API. Please try again.')
 
     if not response.ok:
         message = 'Failed to communicate with Gemini API.'

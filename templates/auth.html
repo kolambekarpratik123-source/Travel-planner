@@ -1,74 +1,45 @@
 {% extends "index.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}{{ 'Log in' if mode == 'login' else 'Create account' }} | VoyageAI{% endblock %}
 {% block modals %}
-<div class="modal active">
-  <div class="modal-content glass-panel animated scaleUp">
-    <div class="modal-header">
-      <h3><i class="fa-solid fa-user-lock"></i> Welcome Explorer</h3>
-      <a href="{{ url_for('index') }}" class="icon-button close-btn" title="Close"><i class="fa-solid fa-xmark"></i></a>
+<div class="modal is-open" role="dialog" aria-labelledby="auth-title">
+  <a href="{{ url_for('index') }}" class="modal-scrim" aria-label="Close" tabindex="-1"></a>
+  <div class="modal-box">
+    <div class="modal-head">
+      <h2 id="auth-title">{{ 'Log in' if mode == 'login' else 'Create an account' }}</h2>
+      <a href="{{ url_for('index') }}" class="icon-btn" title="Close">{{ icon('x') }}</a>
     </div>
-    <div class="modal-body">
-      <div class="auth-tabs">
-        <a href="{{ url_for('login', next=next) if next else url_for('login') }}" class="auth-tab{% if mode == 'login' %} active{% endif %}">Login</a>
-        <a href="{{ url_for('register') }}" class="auth-tab{% if mode == 'register' %} active{% endif %}">Create Account</a>
-      </div>
+    <nav class="tabs">
+      <a href="{{ url_for('login', next=next) if next else url_for('login') }}" class="tab{% if mode == 'login' %} is-active{% endif %}">Log in</a>
+      <a href="{{ url_for('register') }}" class="tab{% if mode == 'register' %} is-active{% endif %}">Create account</a>
+    </nav>
 
-      {% if mode == 'login' %}
-      <form method="post" action="{{ url_for('login') }}" class="auth-form-container active">
-        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-        <input type="hidden" name="next" value="{{ next }}">
-        <p class="auth-hint">Sign in to save your itineraries in the local SQL database.</p>
-        <div class="form-group">
-          <label for="login-username"><i class="fa-solid fa-user"></i> Username</label>
-          <div class="input-with-icon">
-            <i class="fa-solid fa-user input-icon"></i>
-            <input type="text" id="login-username" name="username" value="{{ username }}" placeholder="Enter username" required autocomplete="username" autofocus>
-          </div>
-        </div>
-        <div class="form-group">
-          <label for="login-password"><i class="fa-solid fa-lock"></i> Password</label>
-          <div class="input-with-icon">
-            <i class="fa-solid fa-key input-icon"></i>
-            <input type="password" id="login-password" name="password" placeholder="Enter password" required autocomplete="current-password">
-          </div>
-        </div>
-        {% if error %}
-        <div class="auth-error-msg"><i class="fa-solid fa-circle-exclamation"></i><span>{{ error }}</span></div>
-        {% endif %}
-        <button type="submit" class="primary-button btn-large">Login</button>
-      </form>
-      {% else %}
-      <form method="post" action="{{ url_for('register') }}" class="auth-form-container active">
-        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-        <p class="auth-hint">Create an account to manage your plans securely.</p>
-        <div class="form-group">
-          <label for="register-name"><i class="fa-solid fa-user-tag"></i> Full Name</label>
-          <div class="input-with-icon">
-            <i class="fa-solid fa-id-card input-icon"></i>
-            <input type="text" id="register-name" name="name" value="{{ name }}" placeholder="e.g. John Doe" required autocomplete="name" autofocus>
-          </div>
-        </div>
-        <div class="form-group">
-          <label for="register-username"><i class="fa-solid fa-user"></i> Choose Username</label>
-          <div class="input-with-icon">
-            <i class="fa-solid fa-user input-icon"></i>
-            <input type="text" id="register-username" name="username" value="{{ username }}" placeholder="e.g. johndoe" required autocomplete="username">
-          </div>
-        </div>
-        <div class="form-group">
-          <label for="register-password"><i class="fa-solid fa-lock"></i> Password</label>
-          <div class="input-with-icon">
-            <i class="fa-solid fa-key input-icon"></i>
-            <input type="password" id="register-password" name="password" placeholder="Choose a password" required autocomplete="new-password">
-          </div>
-        </div>
-        {% if error %}
-        <div class="auth-error-msg"><i class="fa-solid fa-circle-exclamation"></i><span>{{ error }}</span></div>
-        {% endif %}
-        <button type="submit" class="primary-button btn-large">Register</button>
-      </form>
-      {% endif %}
-    </div>
+    {% if mode == 'login' %}
+    <form method="post" action="{{ url_for('login') }}" class="stack">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="next" value="{{ next }}">
+      <p class="muted">Log in to save plans and open them later.</p>
+      <label class="text-field"><span>Username</span>
+        <input type="text" name="username" value="{{ username }}" required autocomplete="username" autofocus></label>
+      <label class="text-field"><span>Password</span>
+        <input type="password" name="password" required autocomplete="current-password"></label>
+      {% if error %}<p class="form-error">{{ icon('alert') }} {{ error }}</p>{% endif %}
+      <button type="submit" class="btn btn-primary btn-block">Log in</button>
+    </form>
+    {% else %}
+    <form method="post" action="{{ url_for('register') }}" class="stack">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <p class="muted">An account keeps your saved plans in one place.</p>
+      <label class="text-field"><span>Your name</span>
+        <input type="text" name="name" value="{{ name }}" required autocomplete="name" autofocus></label>
+      <label class="text-field"><span>Username</span>
+        <input type="text" name="username" value="{{ username }}" required autocomplete="username"></label>
+      <label class="text-field"><span>Password</span>
+        <input type="password" name="password" required autocomplete="new-password"></label>
+      {% if error %}<p class="form-error">{{ icon('alert') }} {{ error }}</p>{% endif %}
+      <button type="submit" class="btn btn-primary btn-block">Create account</button>
+    </form>
+    {% endif %}
   </div>
 </div>
 {% endblock %}

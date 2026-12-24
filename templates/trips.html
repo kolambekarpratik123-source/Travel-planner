@@ -1,67 +1,51 @@
 {% extends "index.html" %}
-{% block title %}My Trips | VoyageAI{% endblock %}
+{% from "_icons.html" import icon %}
+{% block title %}My trips | VoyageAI{% endblock %}
 {% block modals %}
-<div class="modal active">
-  <div class="modal-content glass-panel animated scaleUp modal-wide">
-    <div class="modal-header">
-      <h3><i class="fa-solid fa-bookmark"></i> My Saved Itineraries</h3>
-      <a href="{{ url_for('index') }}" class="icon-button close-btn" title="Close"><i class="fa-solid fa-xmark"></i></a>
+<div class="modal is-open" role="dialog" aria-labelledby="trips-title">
+  <a href="{{ url_for('index') }}" class="modal-scrim" aria-label="Close" tabindex="-1"></a>
+  <div class="modal-box modal-wide">
+    <div class="modal-head">
+      <h2 id="trips-title">My trips</h2>
+      <a href="{{ url_for('index') }}" class="icon-btn" title="Close">{{ icon('x') }}</a>
     </div>
-    <div class="modal-body">
-      <p class="trips-hint">Open a saved adventure, or delete it from the SQL database.</p>
 
-      <form method="get" action="{{ url_for('trips') }}" class="trips-search-filter-bar">
-        <div class="form-group modal-search-group">
-          <div class="input-with-icon">
-            <i class="fa-solid fa-magnifying-glass input-icon"></i>
-            <input type="text" name="q" value="{{ q }}" class="modal-search-input" placeholder="Search by destination...">
-          </div>
-        </div>
-        <div class="modal-filter-group">
-          <span class="modal-filter-label">Budget:</span>
-          <div class="chips-selector modal-budget-filter">
-            {% for value, icon in [('All', ''), ('Budget', 'fa-coins'), ('Standard', 'fa-credit-card'), ('Luxury', 'fa-crown')] %}
-            <label class="chip">
-              <input type="radio" name="budget" value="{{ value }}"{% if value == budget %} checked{% endif %}>
-              {% if icon %}<i class="fa-solid {{ icon }}"></i>{% endif %} {{ value }}
-            </label>
-            {% endfor %}
-          </div>
-        </div>
-        <button type="submit" class="secondary-button">Filter</button>
-      </form>
-
-      <div class="trips-list-container">
-        {% for trip in trips %}
-        <div class="trip-list-item">
-          <div class="trip-info">
-            <span class="trip-destination">{{ trip.destination }}</span>
-            <div class="trip-meta">
-              <span class="trip-tag">{{ trip.duration }} Day(s)</span>
-              <span class="trip-tag budget-tag">{{ trip.budget }}</span>
-              <span class="trip-tag style-tag">{{ trip.style }}</span>
-            </div>
-            <span class="trip-date"><i class="fa-regular fa-clock"></i> Saved: {{ trip.created_at }}</span>
-          </div>
-          <div class="trip-actions">
-            <a class="primary-button" href="{{ url_for('show_trip', trip_id=trip.id) }}">Open</a>
-            <details class="delete-confirm">
-              <summary class="secondary-button danger-text" title="Delete"><i class="fa-regular fa-trash-can"></i></summary>
-              <form method="post" action="{{ url_for('delete_trip', trip_id=trip.id) }}">
-                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-                <button type="submit" class="danger-button">Yes, delete</button>
-              </form>
-            </details>
-          </div>
-        </div>
-        {% else %}
-        <div class="trips-empty-state">
-          <i class="fa-solid fa-map-location-dot"></i>
-          <p>{{ 'No matching saved trips found.' if (q or budget != 'All') else 'No saved trips yet. Create a plan and save it to see it here!' }}</p>
-        </div>
+    <form method="get" action="{{ url_for('trips') }}" class="trip-filter">
+      <div class="dest-input dest-input-sm">
+        {{ icon('search') }}
+        <label class="sr-only" for="trip-q">Search by destination</label>
+        <input type="search" id="trip-q" name="q" value="{{ q }}" placeholder="Search by destination">
+      </div>
+      <div class="seg seg-sm" role="group" aria-label="Budget">
+        {% for value in ['All', 'Budget', 'Standard', 'Luxury'] %}
+        <label class="seg-item"><input type="radio" name="budget" value="{{ value }}"{% if value == budget %} checked{% endif %}><span>{{ value }}</span></label>
         {% endfor %}
       </div>
-    </div>
+      <button type="submit" class="btn btn-ink btn-sm">Filter</button>
+    </form>
+
+    <ul class="trip-list">
+      {% for trip in trips %}
+      <li class="trip-row">
+        <a class="trip-open" href="{{ url_for('show_trip', trip_id=trip.id) }}">
+          <span class="trip-name">{{ trip.destination }}</span>
+          <span class="trip-sub">{{ trip.duration }} day{{ 's' if trip.duration > 1 }}, {{ trip.budget }}, {{ trip.style }}. Saved {{ trip.created_at[:10] }}</span>
+        </a>
+        <details class="confirm">
+          <summary class="icon-btn" title="Delete this trip">{{ icon('trash') }}<span class="sr-only">Delete</span></summary>
+          <form method="post" action="{{ url_for('delete_trip', trip_id=trip.id) }}">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-danger btn-sm">Delete trip</button>
+          </form>
+        </details>
+      </li>
+      {% else %}
+      <li class="trip-empty">
+        {{ icon('map') }}
+        <p>{{ 'No saved trips match that search.' if (q or budget != 'All') else 'Nothing saved yet. Plan a trip and press Save trip to keep it here.' }}</p>
+      </li>
+      {% endfor %}
+    </ul>
   </div>
 </div>
 {% endblock %}

@@ -1,260 +1,210 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_journey.html" import journey %}
 {% block title %}{{ plan.destination }} | VoyageAI{% endblock %}
-{% block body_attrs %}{% if hero_image %} style="--body-bg-image: url('{{ hero_image }}')"{% endif %}{% endblock %}
+{% block body_class %}page-plan{% endblock %}
 {% block content %}
-{% set base_url = url_for('show_trip', trip_id=trip_id) if trip_id else url_for('show_plan', plan_id=plan_id) %}
-<section class="dashboard-screen active">
+{# Day tabs, map highlighting and "jump to stop" all work with CSS (:checked, :has, :target).
+   These rules are generated for the days and stops in this plan. #}
+<style>
+{% for d in days %}
+.trip-days:has(#day-{{ d.number }}:checked) [data-day="{{ d.number }}"] { display: block; }
+.trip-days:has(#day-{{ d.number }}:checked) label[for="day-{{ d.number }}"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+.trip-days:has(#day-{{ d.number }}:focus-visible) label[for="day-{{ d.number }}"] { outline: 3px solid var(--marigold); outline-offset: 2px; }
+{% for item in d.stops %}
+.trip-days:has(#s{{ d.number }}-{{ loop.index }}:hover, #s{{ d.number }}-{{ loop.index }}:target) .pin[data-stop="s{{ d.number }}-{{ loop.index }}"] circle { fill: var(--marigold); r: 14; }
+{% endfor %}
+{% endfor %}
+</style>
 
-  <div class="dashboard-nav">
-    <a href="{{ url_for('index') }}" class="text-button">
-      <i class="fa-solid fa-arrow-left"></i>
-      <span>Plan Another Trip</span>
-    </a>
-    <div class="nav-right">
+<section class="trip-head">
+  <div class="trip-bar">
+    <a href="{{ url_for('index') }}" class="back">{{ icon('arrow-left') }} Plan another trip</a>
+    <div class="trip-bar-right">
+      {% set badges = {'ai': ('Made by live AI', 'ok'), 'demo': ('Ready-made plan', 'info'),
+                       'fallback': ('Offline plan', 'warn'), 'saved': ('Saved trip', 'ok')} %}
+      {% set badge = badges.get(source, ('Plan', 'info')) %}
+      <span class="badge badge-{{ badge[1] }}">{{ badge[0] }}</span>
       {% if plan_id %}
       <form method="post" action="{{ url_for('save_plan', plan_id=plan_id) }}" class="inline-form">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-        <button type="submit" class="secondary-button" title="Save Trip to Database">
-          <i class="fa-solid fa-cloud-arrow-up"></i>
-          <span>{{ 'Save Trip' if user else 'Log in to Save' }}</span>
-        </button>
+        <button type="submit" class="btn btn-ink btn-sm">{{ icon('save') }} {{ 'Save trip' if user else 'Log in to save' }}</button>
       </form>
       {% endif %}
-      {% set badges = {'ai': ('AI Live Generated', ''), 'demo': ('Pre-Loaded Demo', ''),
-                       'fallback': ('Offline Fallback', ' warning-badge'), 'saved': ('Saved Trip', '')} %}
-      {% set badge = badges.get(source, ('Plan', '')) %}
-      <div class="mode-badge{{ badge[1] }}">
-        <i class="fa-solid {{ 'fa-triangle-exclamation' if source == 'fallback' else 'fa-circle-check' }}"></i>
-        <span>{{ badge[0] }}</span>
-      </div>
     </div>
   </div>
 
-  {% if notice %}
-  <div class="plan-notice"><i class="fa-solid fa-triangle-exclamation"></i> {{ notice }}</div>
+  {% if notice %}<p class="notice">{{ icon('alert') }} {{ notice }}</p>{% endif %}
+
+  <div class="trip-intro">
+    <div class="trip-intro-copy">
+      <p class="trip-tags"><span class="chip">{{ plan.duration }} day{{ 's' if (plan.duration or 1)|int > 1 }}</span><span class="chip">{{ plan.style }}</span><span class="chip">{{ plan.budget }}</span></p>
+      <h1>{{ plan.destination }}</h1>
+      <p class="lede">{{ plan.description }}</p>
+      <dl class="facts">
+        <div>{{ icon('sun') }}<dt>Weather</dt><dd>{{ plan.overview.weather }}</dd></div>
+        <div>{{ icon('receipt') }}<dt>About per day</dt><dd>{{ plan.overview.daily_cost }}</dd></div>
+      </dl>
+    </div>
+    <figure class="trip-photo" data-tilt="5">
+      {% if hero_image %}<img src="{{ hero_image }}" alt="{{ plan.destination }}" fetchpriority="high">
+      {% else %}{{ journey('still') }}{% endif %}
+    </figure>
+  </div>
+</section>
+
+<section class="trip-days">
+  {% for d in days %}
+  <input type="radio" name="day" id="day-{{ d.number }}" class="day-radio"{% if d.number == day %} checked{% endif %}>
+  {% endfor %}
+
+  <div class="day-tabs" role="tablist" aria-label="Days">
+    {% for d in days %}<label for="day-{{ d.number }}" class="day-tab">Day {{ d.number }}</label>{% endfor %}
+  </div>
+
+  <div class="trip-grid">
+    <div class="itinerary">
+      {% for d in days %}
+      <ol class="day-panel stops" data-day="{{ d.number }}" aria-label="Day {{ d.number }}">
+        {% for item in d.stops %}
+        {% set s = item.stop %}{% set det = item.details %}
+        {% if not loop.first and s.transport %}
+        <li class="leg">{{ icon('car') }} {{ s.transport }}</li>
+        {% endif %}
+        <li class="stop" data-reveal id="s{{ d.number }}-{{ loop.index }}">
+          <span class="stop-num">{{ loop.index }}</span>
+          <article class="stop-card">
+            <div class="stop-text">
+              <p class="stop-time">{{ s.time }}</p>
+              <h3>{{ s.spot }}</h3>
+              <p>{{ s.activity }}</p>
+              {% if det and det.highlight %}<p class="stop-note">{{ det.highlight }}</p>{% endif %}
+              <p class="stop-meta">
+                <span>{{ icon('clock') }} {{ s.duration }}</span>
+                <span>{{ icon('wallet') }} {{ s.cost }}</span>
+                {% if det and det.rating %}<span>{{ icon('star') }} {{ det.rating }}</span>{% endif %}
+              </p>
+            </div>
+            {% set img = valid_image(s.image) %}
+            {% if img %}<img class="stop-photo" src="{{ img }}" alt="{{ s.spot }}" loading="lazy" width="160" height="160">{% endif %}
+          </article>
+        </li>
+        {% else %}
+        <li class="empty">No stops planned for this day.</li>
+        {% endfor %}
+      </ol>
+      {% endfor %}
+    </div>
+
+    <aside class="trip-side">
+      {% for d in days %}
+      <div class="panel day-panel map-panel" data-day="{{ d.number }}">
+        <h2 class="panel-title">{{ icon('map') }} Day {{ d.number }} route</h2>
+        {% set m = d.map %}
+        {% if m %}
+        <svg class="route-map" viewBox="0 0 {{ m.width }} {{ m.height }}" role="img" aria-label="Route map for day {{ d.number }}">
+          <rect width="{{ m.width }}" height="{{ m.height }}" rx="14" class="map-bg"/>
+          <path d="M0 {{ m.height * 0.3 }} H{{ m.width }} M0 {{ m.height * 0.7 }} H{{ m.width }} M{{ m.width * 0.33 }} 0 V{{ m.height }} M{{ m.width * 0.66 }} 0 V{{ m.height }}" class="map-grid"/>
+          <polyline points="{{ m.polyline }}" class="map-line"/>
+          <g class="pin pin-hotel"><title>{{ m.base.label }}</title>
+            <circle cx="{{ m.base.x }}" cy="{{ m.base.y }}" r="12"/>
+            <text x="{{ m.base.x }}" y="{{ m.base.y }}">H</text></g>
+          {% for stop in m.stops %}
+          <a href="#s{{ d.number }}-{{ loop.index }}">
+            <g class="pin" data-stop="s{{ d.number }}-{{ loop.index }}"><title>{{ loop.index }}. {{ stop.label }} ({{ stop.time }})</title>
+              <circle cx="{{ stop.x }}" cy="{{ stop.y }}" r="11"/>
+              <text x="{{ stop.x }}" y="{{ stop.y }}">{{ loop.index }}</text></g>
+          </a>
+          {% endfor %}
+        </svg>
+        <p class="map-hint">Point at a stop to find it on the map. Click a pin to jump to it.</p>
+        <a class="btn btn-ghost btn-block btn-sm" href="{{ m.google_maps_url }}" target="_blank" rel="noopener">{{ icon('directions') }} Open in Google Maps</a>
+        {% endif %}
+      </div>
+      {% endfor %}
+
+      <div class="panel">
+        <h2 class="panel-title">{{ icon('bed') }} Where to stay</h2>
+        {% for hotel in plan.hotels %}
+        <div class="hotel">
+          <div class="hotel-top">
+            <h3>{{ hotel.name }}</h3>
+            <span class="price">{{ hotel.price }}</span>
+          </div>
+          <p class="hotel-meta">{{ icon('star') }} {{ hotel.rating }} <span class="sep"></span> {{ icon('pin') }} {{ hotel.address }}</p>
+          <p class="muted">{{ hotel.highlight }}</p>
+        </div>
+        {% endfor %}
+      </div>
+
+      <div class="panel panel-tip">
+        <h2 class="panel-title">{{ icon('bulb') }} Good to know</h2>
+        <p>{{ plan.overview.tips or 'Buy a local transit day pass and carry water on long walks.' }}</p>
+      </div>
+    </aside>
+  </div>
+</section>
+
+{% if plan.spots %}
+<section class="places">
+  <h2>Places worth seeing</h2>
+  <div class="places-strip">
+    {% for spot in plan.spots %}
+    {# A card that turns over in 3D on hover, focus or tap to show the details. #}
+    <article class="place" tabindex="0" data-reveal>
+      <div class="place-inner">
+        <div class="place-face place-front">
+          {% set img = valid_image(spot.image) %}
+          <div class="place-photo">
+            {% if img %}<img src="{{ img }}" alt="{{ spot.name }}" loading="lazy">{% else %}{{ icon('camera') }}{% endif %}
+            {% if spot.category %}<span class="place-tag">{{ spot.category }}</span>{% endif %}
+          </div>
+          <div class="place-body">
+            <h3>{{ spot.name }}</h3>
+            <p class="place-teaser">{{ spot.highlight }}</p>
+            {% if spot.rating %}<p class="place-rating">{{ icon('star') }} {{ spot.rating }}</p>{% endif %}
+          </div>
+        </div>
+        <div class="place-face place-back">
+          <h3>{{ spot.name }}</h3>
+          <p>{{ spot.highlight }}</p>
+          <a class="btn btn-primary btn-sm" href="https://www.google.com/maps/search/?api=1&query={{ (spot.name ~ ', ' ~ plan.destination)|urlencode }}" target="_blank" rel="noopener">{{ icon('pin') }} Show on Google Maps</a>
+        </div>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section class="extras">
+  {% if plan.treks %}
+  <details class="drawer" open>
+    <summary>{{ icon('boot') }} Treks and trails <span class="count">{{ plan.treks|length }}</span></summary>
+    <div class="drawer-body">
+      {% for trek in plan.treks %}
+      <div class="trek">
+        <h3>{{ trek.name }}</h3>
+        <p class="trek-meta"><span class="chip">{{ trek.difficulty }}</span><span class="chip">{{ trek.duration }}</span>{% if trek.base_village %}<span class="chip">{{ icon('flag') }} Starts at {{ trek.base_village }}</span>{% endif %}</p>
+        <p class="muted">{{ trek.description }}</p>
+      </div>
+      {% endfor %}
+    </div>
+  </details>
   {% endif %}
 
-  <div class="dashboard-hero glass-panel{% if not hero_image %} no-photo{% endif %}"{% if hero_image %} style="background-image: url('{{ hero_image }}')"{% endif %}>
-    <div class="hero-content">
-      <div class="hero-labels">
-        <span class="hero-badge">{{ plan.style }}</span>
-        <span class="hero-badge">{{ plan.budget }} Budget</span>
+  {% if plan.routes %}
+  <details class="drawer">
+    <summary>{{ icon('route') }} Getting around <span class="count">{{ plan.routes|length }}</span></summary>
+    <div class="drawer-body routes">
+      {% for route in plan.routes %}
+      <div class="route-row">
+        <span class="route-ends"><strong>{{ route.from }}</strong>{{ icon('arrow-right') }}<strong>{{ route.to }}</strong></span>
+        <span class="muted">{{ route.modes | join(' or ') }}, {{ route.duration }}, {{ route.distance }}</span>
       </div>
-      <h2>{{ plan.destination }}</h2>
-      <p>{{ plan.description }}</p>
-      <div class="hero-stats">
-        <div class="stat-card">
-          <i class="fa-solid fa-cloud-sun icon-blue"></i>
-          <div>
-            <span class="stat-value">{{ plan.overview.weather }}</span>
-            <span class="stat-label">Local Weather</span>
-          </div>
-        </div>
-        <div class="stat-card">
-          <i class="fa-solid fa-receipt icon-green"></i>
-          <div>
-            <span class="stat-value">{{ plan.overview.daily_cost }}</span>
-            <span class="stat-label">Daily Average Cost</span>
-          </div>
-        </div>
-        <div class="stat-card">
-          <i class="fa-solid fa-calendar-check icon-violet"></i>
-          <div>
-            <span class="stat-value">{{ plan.duration }} Day(s)</span>
-            <span class="stat-label">Duration</span>
-          </div>
-        </div>
-      </div>
+      {% endfor %}
     </div>
-  </div>
-
-  <div class="dashboard-grid">
-
-    <div class="grid-left-panel">
-      <div class="timeline-container glass-panel">
-        <div class="timeline-header">
-          <h3><i class="fa-solid fa-route"></i> Daily Itinerary</h3>
-          <div class="day-tabs">
-            {% for d in plan.itinerary %}
-            <a class="day-tab-btn{% if loop.index == day %} active{% endif %}" href="{{ base_url }}?day={{ loop.index }}">Day {{ loop.index }}</a>
-            {% endfor %}
-          </div>
-        </div>
-
-        <div class="itinerary-timeline">
-          {% for item in stops %}
-          {% set s = item.stop %}
-          {% set d = item.details %}
-          {% if not loop.first and s.transport %}
-          <div class="transport-divider">
-            <i class="fa-solid fa-arrows-left-right-to-line"></i>
-            <span class="transport-line"></span>
-            <span>{{ s.transport }}</span>
-            <span class="transport-line"></span>
-          </div>
-          {% endif %}
-          <div class="timeline-item">
-            <div class="timeline-card">
-              <div class="timeline-card-image-wrap">
-                {% set img = valid_image(s.image) %}
-                {% if img %}<img class="timeline-card-image" src="{{ img }}" alt="{{ s.spot }}" loading="lazy">
-                {% else %}<div class="img-placeholder"><i class="fa-solid fa-location-dot"></i></div>{% endif %}
-              </div>
-              <div class="timeline-card-content">
-                <div class="timeline-meta">
-                  <span class="time-slot">{{ s.time }}</span>
-                  <span class="spot-cost">Cost: {{ s.cost }}</span>
-                </div>
-                <h4>{{ s.spot }}</h4>
-                {% if d %}
-                <div class="spot-extra-info">
-                  {% if d.category %}<span class="spot-category-label">{{ d.category }}</span>{% endif %}
-                  {% if d.rating %}<span class="spot-rating-label"><i class="fa-solid fa-star"></i> {{ d.rating }} Rating</span>{% endif %}
-                </div>
-                {% if d.highlight %}<p class="spot-extra-highlight">"{{ d.highlight }}"</p>{% endif %}
-                {% endif %}
-                <p>{{ s.activity }}</p>
-                <div class="card-metrics">
-                  <span><i class="fa-regular fa-clock"></i> Duration: {{ s.duration }}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-          {% else %}
-          <p class="trips-hint">No schedule for this day.</p>
-          {% endfor %}
-        </div>
-      </div>
-    </div>
-
-    <div class="grid-right-panel">
-
-      <div class="side-panel glass-panel">
-        <div class="panel-header">
-          <h4><i class="fa-solid fa-hotel"></i> Stays matching budget</h4>
-        </div>
-        <div class="card-list">
-          {% for hotel in plan.hotels %}
-          <div class="hotel-item">
-            <div class="hotel-card-image-wrap">
-              {% set img = valid_image(hotel.image) %}
-              {% if img %}<img class="hotel-card-image" src="{{ img }}" alt="{{ hotel.name }}" loading="lazy">
-              {% else %}<div class="img-placeholder"><i class="fa-solid fa-hotel"></i></div>{% endif %}
-            </div>
-            <div class="hotel-card-info-wrap">
-              <div class="hotel-meta">
-                <span class="hotel-name">{{ hotel.name }}</span>
-                <span class="hotel-price">{{ hotel.price }}</span>
-              </div>
-              <div class="hotel-rating"><i class="fa-solid fa-star"></i> {{ hotel.rating }} Rating</div>
-              <div class="hotel-address"><i class="fa-solid fa-map-pin"></i> {{ hotel.address }}</div>
-              <p class="hotel-desc">{{ hotel.highlight }}</p>
-            </div>
-          </div>
-          {% endfor %}
-        </div>
-      </div>
-
-      <div class="side-panel glass-panel">
-        <div class="panel-header">
-          <h4><i class="fa-solid fa-camera-retro"></i> Scenic Spots & Attractions</h4>
-        </div>
-        <div class="spots-tags-container">
-          {% for spot in plan.spots %}
-          <div class="spot-badge-card">
-            <div class="spot-card-image-wrap">
-              {% set img = valid_image(spot.image) %}
-              {% if img %}<img class="spot-card-image" src="{{ img }}" alt="{{ spot.name }}" loading="lazy">
-              {% else %}<div class="img-placeholder"><i class="fa-solid fa-camera-retro"></i></div>{% endif %}
-            </div>
-            <div class="spot-card-info-wrap">
-              <div class="spot-badge-info">
-                <span class="spot-badge-name">{{ spot.name }}</span>
-                <span class="spot-badge-desc">{{ spot.highlight }}</span>
-              </div>
-              <div class="spot-badge-meta">
-                <span class="spot-category-label">{{ spot.category }}</span>
-                <span class="spot-rating-label"><i class="fa-solid fa-star"></i> {{ spot.rating }}</span>
-              </div>
-            </div>
-          </div>
-          {% endfor %}
-        </div>
-      </div>
-
-      {% if plan.treks %}
-      <div class="side-panel glass-panel">
-        <div class="panel-header">
-          <h4><i class="fa-solid fa-person-hiking"></i> Treks & Trails</h4>
-        </div>
-        <div class="route-details-list">
-          {% for trek in plan.treks %}
-          <div class="route-step">
-            <span class="route-step-text"><strong>{{ trek.name }}</strong> · {{ trek.difficulty }} · {{ trek.duration }}</span>
-            <span class="route-step-modes">
-              {% if trek.base_village %}<i class="fa-solid fa-house-flag"></i> Starts at {{ trek.base_village }}. {% endif %}{{ trek.description }}
-            </span>
-          </div>
-          {% endfor %}
-        </div>
-      </div>
-      {% endif %}
-
-      <div class="side-panel glass-panel">
-        <div class="panel-header">
-          <h4><i class="fa-solid fa-map-location-dot"></i> Day {{ day }} Route</h4>
-        </div>
-        {% if route_map %}
-        <div class="map-container route-svg-wrap">
-          <svg class="route-svg" viewBox="0 0 {{ route_map.width }} {{ route_map.height }}" role="img"
-               aria-label="Route map for day {{ day }}">
-            <polyline points="{{ route_map.polyline }}" class="route-line" />
-            <g class="route-pin hotel-pin">
-              <title>{{ route_map.base.label }}</title>
-              <circle cx="{{ route_map.base.x }}" cy="{{ route_map.base.y }}" r="11" />
-              <text x="{{ route_map.base.x }}" y="{{ route_map.base.y }}">H</text>
-            </g>
-            {% for stop in route_map.stops %}
-            <g class="route-pin">
-              <title>{{ loop.index }}. {{ stop.label }} ({{ stop.time }})</title>
-              <circle cx="{{ stop.x }}" cy="{{ stop.y }}" r="10" />
-              <text x="{{ stop.x }}" y="{{ stop.y }}">{{ loop.index }}</text>
-            </g>
-            {% endfor %}
-          </svg>
-        </div>
-        <a class="map-open-link" href="{{ route_map.google_maps_url }}" target="_blank" rel="noopener">
-          <i class="fa-solid fa-diamond-turn-right"></i> Open this route in Google Maps
-        </a>
-        {% endif %}
-
-        <div class="route-details-list">
-          {% if plan.routes %}
-          {% for route in plan.routes %}
-          <div class="route-step">
-            <span class="route-step-text"><strong>{{ route.from }}</strong> to <strong>{{ route.to }}</strong></span>
-            <span class="route-step-modes">
-              <i class="fa-solid fa-taxi"></i> {{ route.modes | join(' / ') }} ({{ route.duration }}, {{ route.distance }})
-            </span>
-          </div>
-          {% endfor %}
-          {% else %}
-          {% for item in stops[1:] %}
-          <div class="route-step">
-            <span class="route-step-text"><strong>{{ stops[loop.index0].stop.spot }}</strong> to <strong>{{ item.stop.spot }}</strong></span>
-            <span class="route-step-modes"><i class="fa-solid fa-route"></i> {{ item.stop.transport or 'Transit 10 mins' }}</span>
-          </div>
-          {% endfor %}
-          {% endif %}
-        </div>
-      </div>
-
-      <div class="tips-panel text-card">
-        <h5><i class="fa-solid fa-lightbulb text-yellow"></i> AI Travel Tips</h5>
-        <p>{{ plan.overview.tips or 'Purchase local day passes for trains. Stay hydrated during walks.' }}</p>
-      </div>
-
-    </div>
-  </div>
+  </details>
+  {% endif %}
 </section>
 {% endblock %}

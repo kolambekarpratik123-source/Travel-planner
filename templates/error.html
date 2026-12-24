@@ -1,11 +1,11 @@
 {% extends "base.html" %}
+{% from "_journey.html" import journey %}
 {% block title %}{{ error.code }} | VoyageAI{% endblock %}
 {% block content %}
-<section class="setup-screen active">
-  <div class="intro-heading">
-    <h1>{{ error.code }} <span class="gradient-text">{{ error.name }}</span></h1>
-    <p class="subtitle">{{ error.description }}</p>
-    <p><a class="primary-button" href="{{ url_for('index') }}">Back to the planner</a></p>
-  </div>
+<section class="error-page">
+  <div class="error-art">{{ journey('still') }}</div>
+  <h1>{{ error.name }}</h1>
+  <p class="lede">{{ error.description }}</p>
+  <a class="btn btn-primary" href="{{ url_for('index') }}">Back to the planner</a>
 </section>
 {% endblock %}

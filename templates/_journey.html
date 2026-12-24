@@ -1,0 +1,62 @@
+{#- The journey illustration: landmarks on a horizon and a plane flying a dashed route.
+    journey(mode='home')                  plays one flight on page load
+    journey(mode='progress', from_pct, to_pct)  moves the plane between two points (loading page) -#}
+{% macro journey(mode='home', from_pct=0, to_pct=100) -%}
+<svg class="journey journey-{{ mode }}" viewBox="0 0 640 320" role="img"
+     aria-label="A plane flying a dotted route over landmarks from around the world"
+     style="--from: {{ from_pct }}%; --to: {{ to_pct }}%">
+  <defs>
+    <linearGradient id="j-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#E3F2F6"/><stop offset="1" stop-color="#F7FBFC"/>
+    </linearGradient>
+    <linearGradient id="j-sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9ED3D8"/><stop offset="1" stop-color="#5FB3BB"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="320" rx="28" fill="url(#j-sky)"/>
+  <g data-depth="4"><circle cx="512" cy="92" r="44" fill="#FBD38D"/>
+  <circle cx="512" cy="92" r="62" fill="#FBD38D" opacity=".25"/></g>
+  <g fill="#fff" opacity=".95" data-depth="10" class="journey-clouds">
+    <path d="M86 86h62a14 14 0 0 0-14-14 20 20 0 0 0-37-4 14 14 0 0 0-11 18z"/>
+    <path d="M330 62h48a11 11 0 0 0-11-11 16 16 0 0 0-29-3 11 11 0 0 0-8 14z"/>
+  </g>
+  {# distant hills #}
+  <path data-depth="6" d="M0 214c70-40 130-46 200-22s120 10 190-18 150-34 250 6v140H0z" fill="#CBE7EB"/>
+  {# landmarks, left to right: a domed monument, a palm, a pagoda, a clock tower, snow peaks #}
+  <g data-depth="12">
+  <g fill="#7DBFC6">
+    <path d="M58 236v-42h6v-22l3-6 3 6v22h6v42zM148 236v-42h6v-22l3-6 3 6v22h6v42z"/>
+    <path d="M80 236v-38h60v38zM86 198c0-22 12-34 24-40 12 6 24 18 24 40z"/>
+    <path d="M108 158v-10h4v10z"/>
+    <path d="M300 236v-26h-18l12-12h-8l10-12h-6l10-12 10 12h-6l10 12h-8l12 12h-18v26z"/>
+    <path d="M354 236v-70l12-14 12 14v70zM360 182h12v12h-12z" />
+    <path d="M430 236l44-66 18 24 26-44 50 86z"/>
+  </g>
+  <path d="M500 150l-11 19 9-5 6 6 7-8 7 4z" fill="#fff"/>
+  <path d="M474 170l-10 15 8-3 6 5z" fill="#fff"/>
+  {# palm #}
+  <g fill="none" stroke="#5FA7AE" stroke-width="4" stroke-linecap="round">
+    <path d="M222 236c2-20 0-38-6-52"/>
+    <path d="M216 184c-10-8-24-8-32 0M216 184c6-12 20-16 30-10M216 184c-2-12-12-20-24-18M216 184c12-4 24 2 28 12"/>
+  </g>
+  </g>
+  {# sea and shore #}
+  <path d="M0 232c80-8 160 6 250 0s170-14 260-4 100 6 130 4v88H0z" fill="url(#j-sea)"/>
+  <path d="M40 262h60M150 276h44M300 258h70M450 270h56M540 290h40" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".6"/>
+  <path d="M0 300c120-14 260-6 380-12s200 4 260 0v32H0z" fill="#F4F8FB"/>
+  <g data-depth="22">
+  {# the route #}
+  <path class="journey-route" d="M56 268C150 140 260 250 352 140S540 70 596 60" fill="none"
+        stroke="#13233F" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="2 9"/>
+  <circle cx="56" cy="268" r="7" fill="#13233F"/>
+  <circle cx="56" cy="268" r="3" fill="#fff"/>
+  <g transform="translate(596 60)">
+    <path d="M0 0c-9 0-15-6.5-15-14.5a15 15 0 0 1 30 0C15-6.5 9 0 0 0z" transform="translate(0 4)" fill="#E8862D"/>
+    <circle cy="-10" r="5" fill="#fff"/>
+  </g>
+  <g class="journey-plane">
+    <path d="M16 0 -4-3.5-9-14h-5l2 10.5h-9l-4-5h-4l1.5 8.5L-30 8.5h4l4-5h9l-2 10.5h5L-4 3.5z" fill="#13233F"/>
+  </g>
+</g>
+</svg>
+{%- endmacro %}

@@ -158,7 +158,7 @@ def attach_photos(plan, timeout=6):
                 jobs.append((stop, "image", stop.get("spot"), city))
     if not jobs:
         return plan
-    with ThreadPoolExecutor(max_workers=8) as pool:
+    with ThreadPoolExecutor(max_workers=16) as pool:
         results = list(pool.map(lambda j: wiki_photo(j[2], j[3], timeout), jobs))
     for (holder, key, _n, _c), url in zip(jobs, results):
         if url:

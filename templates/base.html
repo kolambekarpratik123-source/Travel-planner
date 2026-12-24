@@ -1,104 +1,87 @@
+{% from "_icons.html" import icon %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#F4F8FB">
   {% block head_extra %}{% endblock %}
-  <title>{% block title %}AI Travel Planner | Curate Your Perfect Adventure{% endblock %}</title>
-  <meta name="description" content="AI-powered travel planner that generates custom itineraries, hotel matches, and optimal routes for your next destination.">
+  <title>{% block title %}VoyageAI | Plan a trip in seconds{% endblock %}</title>
+  <meta name="description" content="Tell VoyageAI where you want to go and get a day-by-day plan with hotels, places to see and routes between them.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700;800&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ static_url('styles.css') }}">
+  <script>document.documentElement.classList.add("js")</script>
+  <script src="{{ static_url('app.js') }}" defer></script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%230E7C86'/%3E%3Cpath d='M9 21c4-1 6-6 14-11' stroke='%23F2A93B' stroke-width='2.5' fill='none' stroke-linecap='round' stroke-dasharray='1 4'/%3E%3Ccircle cx='23' cy='10' r='3' fill='%23fff'/%3E%3C/svg%3E">
 </head>
-<body{% block body_attrs %}{% endblock %}>
+<body class="{% block body_class %}{% endblock %}">
+  <a class="skip-link" href="#main">Skip to content</a>
 
-  <header class="app-header">
-    <a class="logo" href="{{ url_for('index') }}">
-      <i class="fa-solid fa-compass-drafting logo-icon"></i>
-      <span>Voyage<span class="gradient-text">AI</span></span>
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('index') }}">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15"/><path d="M8 22c4-1 7-7 15-12"/><circle cx="23" cy="10" r="3"/></svg>
+      <span>VoyageAI</span>
     </a>
-    <div class="header-actions">
-      <a href="#settings-modal" class="icon-button{% if ai_enabled %} active{% endif %}" title="API Settings">
-        <i class="fa-solid fa-key"></i>
-        <span>API Key</span>
+    <nav class="topnav" aria-label="Account">
+      <a href="#about-ai" class="navlink{% if not ai_enabled %} navlink-warn{% endif %}">
+        <span class="dot{% if ai_enabled %} dot-on{% endif %}"></span>
+        <span class="navlink-text">{{ 'Live AI on' if ai_enabled else 'Demo mode' }}</span>
       </a>
-      <div class="auth-controls">
-        {% if user %}
-        <div class="user-profile-menu">
-          <span class="user-welcome">Hi, <span>{{ user.name }}</span>!</span>
-          <a href="{{ url_for('trips') }}" class="icon-button" title="My Saved Trips">
-            <i class="fa-solid fa-bookmark"></i>
-            <span>My Trips</span>
-          </a>
-          <form method="post" action="{{ url_for('logout') }}" class="inline-form">
-            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-            <button type="submit" class="icon-button danger-text" title="Logout">
-              <i class="fa-solid fa-right-from-bracket"></i>
-              <span>Logout</span>
-            </button>
-          </form>
-        </div>
-        {% else %}
-        <a href="{{ url_for('login') }}" class="secondary-button header-auth-btn">
-          <i class="fa-solid fa-user-lock"></i>
-          <span>Login / Register</span>
-        </a>
-        {% endif %}
-      </div>
-    </div>
+      {% if user %}
+      <a href="{{ url_for('trips') }}" class="navlink">{{ icon('bookmark') }} My trips</a>
+      <span class="navlink hello">{{ user.name }}</span>
+      <form method="post" action="{{ url_for('logout') }}" class="inline-form">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <button type="submit" class="navlink as-link" title="Log out">{{ icon('logout') }}<span class="sr-only">Log out</span></button>
+      </form>
+      {% else %}
+      <a href="{{ url_for('login') }}" class="btn btn-ghost btn-sm">{{ icon('user') }} Log in</a>
+      {% endif %}
+    </nav>
   </header>
 
   {% with messages = get_flashed_messages(with_categories=true) %}
   {% if messages %}
-  <div class="toast-container">
+  <div class="toasts" role="status">
     {% for category, message in messages %}
-    <div class="toast-notification {{ category if category in ['success', 'warning', 'error'] else 'success' }} auto-hide">
-      <div class="toast-icon">
-        <i class="fa-solid {{ {'warning': 'fa-triangle-exclamation', 'error': 'fa-circle-exclamation'}.get(category, 'fa-circle-check') }}"></i>
-      </div>
-      <div class="toast-content">
-        <h4>{{ {'warning': 'Heads up', 'error': 'Something went wrong'}.get(category, 'Done') }}</h4>
-        <p>{{ message }}</p>
-      </div>
+    {% set kind = category if category in ['success', 'warning', 'error'] else 'success' %}
+    <div class="toast toast-{{ kind }}">
+      {{ icon({'warning': 'alert', 'error': 'alert'}.get(kind, 'check')) }}
+      <p>{{ message }}</p>
     </div>
     {% endfor %}
   </div>
   {% endif %}
   {% endwith %}
 
-  <main class="app-container">
+  <main id="main" class="page">
     {% block content %}{% endblock %}
   </main>
 
   {% block modals %}{% endblock %}
 
-  <!-- Settings: opened with the #settings-modal link, closed with the X (pure CSS :target) -->
-  <div id="settings-modal" class="modal">
-    <div class="modal-content glass-panel animated scaleUp">
-      <div class="modal-header">
-        <h3><i class="fa-solid fa-gears"></i> API Settings</h3>
-        <a href="#" class="icon-button close-btn" title="Close"><i class="fa-solid fa-xmark"></i></a>
+  <div id="about-ai" class="modal" role="dialog" aria-labelledby="about-ai-title">
+    <a href="#" class="modal-scrim" aria-label="Close" tabindex="-1"></a>
+    <div class="modal-box">
+      <div class="modal-head">
+        <h2 id="about-ai-title">How plans are made</h2>
+        <a href="#" class="icon-btn" title="Close">{{ icon('x') }}</a>
       </div>
-      <div class="modal-body">
-        <p>Live itineraries are generated by the Python server using its own <strong>Gemini API key</strong>. The key stays on the server and never reaches your browser.</p>
-        <p class="field-hint">To enable live AI planning, set <code>GEMINI_API_KEY</code> in a <code>.env</code> file next to <code>server.py</code> and restart the server. Get a free key from <a href="https://aistudio.google.com/" target="_blank" rel="noopener">Google AI Studio</a>.</p>
-        <div class="api-key-status{% if ai_enabled %} active{% endif %}">
-          {% if ai_enabled %}
-          <i class="fa-solid fa-circle-check"></i>
-          <span>Server API key active. VoyageAI will generate live custom itineraries.</span>
-          {% else %}
-          <i class="fa-solid fa-circle-question"></i>
-          <span>No API key set on the server. Running in Demo Simulation Mode.</span>
-          {% endif %}
-        </div>
+      <p>Plans come from Google's Gemini AI, called by this server with its own key. The key never reaches your browser.</p>
+      <div class="status-line{% if ai_enabled %} on{% endif %}">
+        {% if ai_enabled %}{{ icon('check') }} Live AI is on. Any city in the world works.
+        {% else %}{{ icon('alert') }} No Gemini key is set, so only the ready-made cities work.{% endif %}
       </div>
+      {% if not ai_enabled %}
+      <p class="muted small">To turn live AI on, put <code>GEMINI_API_KEY</code> in a <code>.env</code> file next to <code>server.py</code> and restart. Free keys come from <a href="https://aistudio.google.com/" target="_blank" rel="noopener">Google AI Studio</a>.</p>
+      {% endif %}
     </div>
   </div>
 
-  <footer class="app-footer">
-    <p>© 2026 VoyageAI Planner. Built with Python, Flask and Gemini AI.</p>
+  <footer class="footer">
+    <p>VoyageAI · Python, Flask and Gemini · Place photos from Wikipedia</p>
   </footer>
 </body>
 </html>

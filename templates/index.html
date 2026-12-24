@@ -1,95 +1,129 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_journey.html" import journey %}
 {% block content %}
-<section class="setup-screen active">
-  <div class="intro-heading">
-    <h1>Your AI-Powered <span class="gradient-text">Adventure Planner</span></h1>
-    <p class="subtitle">Select your dream location, budget, and travel preferences. Our AI will curate the ultimate itinerary, stays, and travel routes.</p>
+<section class="hero">
+  <div class="hero-copy">
+    <h1>Where to next?</h1>
+    <p class="lede">Name a city and pick how you like to travel. You get a day-by-day plan with hotels in your budget, places worth seeing and how to get between them, usually in about ten seconds.</p>
   </div>
+  <div class="hero-art" data-tilt="5">{{ journey('home') }}</div>
+</section>
 
-  <div class="setup-card glass-panel">
-    <form method="post" action="{{ url_for('generate') }}">
-      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+{# The right-hand stub repeats the choices made in the form. CSS :has() shows the
+   matching words, so it updates as you click, with no JavaScript. #}
+<style>
+{% for value, _i, _l in budgets %}.ticket:has(input[name=budget][value="{{ value }}"]:checked) [data-budget="{{ value }}"],{% endfor %}
+{% for value, _i, _l in styles %}.ticket:has(input[name=style][value="{{ value }}"]:checked) [data-style="{{ value }}"],{% endfor %}
+{% for value, _i, _l in companions %}.ticket:has(input[name=companion][value="{{ value }}"]:checked) [data-companion="{{ value }}"],{% endfor %}
+{% for value, _l in durations %}.ticket:has(input[name=duration][value="{{ value }}"]:checked) [data-duration="{{ value }}"],{% endfor %}
+.stub-never { display: inline-flex; }
+</style>
 
-      <div class="form-group">
-        <label for="destination-input"><i class="fa-solid fa-map-pin"></i> Where do you want to go?</label>
-        <div class="input-with-icon">
-          <i class="fa-solid fa-magnifying-glass input-icon"></i>
-          <input type="text" id="destination-input" name="destination" list="city-presets"
-                 value="{{ form.destination }}" maxlength="200"
-                 placeholder="e.g. Jaipur, Tokyo, Paris, Rome..." autocomplete="off" required>
-          <datalist id="city-presets">
-            {% for city in all_presets %}<option value="{{ city }}">{% endfor %}
-          </datalist>
-        </div>
-        <div class="suggestions-hint">
+<form class="ticket" data-tilt="1.2" data-busy="Planning…" method="post" action="{{ url_for('generate') }}">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+
+  <div class="ticket-main">
+    <div class="field">
+      <label class="field-label" for="destination-input">Destination</label>
+      <div class="dest-input">
+        {{ icon('pin') }}
+        <input type="text" id="destination-input" name="destination" list="city-presets"
+               value="{{ form.destination }}" maxlength="200"
+               placeholder="Jaipur, Kyoto, Lisbon…" autocomplete="off" required>
+      </div>
+      <datalist id="city-presets">
+        {% for city in all_presets %}<option value="{{ city }}">{% endfor %}
+      </datalist>
+      <details class="presets">
+        <summary>Ready-made cities{% if not ai_enabled %} (these work in demo mode){% endif %}</summary>
+        <div class="preset-groups">
           {% for label, cities in presets %}
-          <strong>{{ label }}:</strong>
-          {% for city in cities %}<a class="preset-tag" href="{{ url_for('index', destination=city) }}">{{ city }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
-          {% if not loop.last %}<br>{% endif %}
-          {% endfor %}
-        </div>
-      </div>
-
-      <div class="form-grid">
-        <div class="form-group">
-          <label for="duration-select"><i class="fa-solid fa-calendar-days"></i> Trip Duration</label>
-          <select id="duration-select" name="duration">
-            {% for value, label in durations %}
-            <option value="{{ value }}"{% if value == form.duration %} selected{% endif %}>{{ label }}</option>
-            {% endfor %}
-          </select>
-        </div>
-
-        <div class="form-group budget-group">
-          <span class="field-label"><i class="fa-solid fa-wallet"></i> Budget Class</span>
-          <div class="chips-selector">
-            {% for value, icon, label in budgets %}
-            <label class="chip">
-              <input type="radio" name="budget" value="{{ value }}"{% if value == form.budget %} checked{% endif %}>
-              <i class="fa-solid {{ icon }}"></i>
-              <span>{{ label }}</span>
-            </label>
-            {% endfor %}
+          <div class="preset-group">
+            <span class="preset-label">{{ label }}</span>
+            <div class="preset-list">
+              {% for city in cities %}<a class="preset{% if city|lower == form.destination|lower %} is-picked{% endif %}" href="{{ url_for('index', destination=city) }}#destination-input">{{ city }}</a>{% endfor %}
+            </div>
           </div>
-          <div class="input-with-icon custom-budget-input">
-            <i class="fa-solid fa-hand-holding-dollar input-icon"></i>
-            <input type="text" name="custom_budget" value="{{ form.custom_budget }}" maxlength="100"
-                   placeholder="e.g. $150/day, ₹20,000 total, etc.">
-          </div>
-        </div>
-      </div>
-
-      <div class="form-group">
-        <span class="field-label"><i class="fa-solid fa-wand-magic-sparkles"></i> Travel Style</span>
-        <div class="chips-selector wrap">
-          {% for value, icon, label in styles %}
-          <label class="chip">
-            <input type="radio" name="style" value="{{ value }}"{% if value == form.style %} checked{% endif %}>
-            <i class="fa-solid {{ icon }}"></i>
-            <span>{{ label }}</span>
-          </label>
           {% endfor %}
         </div>
-      </div>
+      </details>
+    </div>
 
-      <div class="form-group">
-        <span class="field-label"><i class="fa-solid fa-users"></i> Companion</span>
-        <div class="chips-selector wrap">
-          {% for value, icon, label in companions %}
-          <label class="chip">
-            <input type="radio" name="companion" value="{{ value }}"{% if value == form.companion %} checked{% endif %}>
-            <i class="fa-solid {{ icon }}"></i>
-            <span>{{ label }}</span>
-          </label>
-          {% endfor %}
-        </div>
+    <fieldset class="field">
+      <legend class="field-label">How many days</legend>
+      <div class="seg">
+        {% for value, label in durations %}
+        <label class="seg-item" title="{{ label }}">
+          <input type="radio" name="duration" value="{{ value }}"{% if value == form.duration %} checked{% endif %}>
+          <span>{{ value }}</span>
+        </label>
+        {% endfor %}
       </div>
+    </fieldset>
 
-      <button type="submit" class="primary-button btn-large">
-        <span>Generate Itinerary</span>
-        <i class="fa-solid fa-compass fa-spin-hover"></i>
-      </button>
-    </form>
+    <fieldset class="field">
+      <legend class="field-label">Budget</legend>
+      <div class="options">
+        {% for value, ic, label in budgets %}
+        <label class="option">
+          <input type="radio" name="budget" value="{{ value }}"{% if value == form.budget %} checked{% endif %}>
+          <span>{{ icon(ic) }}{{ label }}</span>
+        </label>
+        {% endfor %}
+      </div>
+      <div class="custom-budget">
+        <label class="sr-only" for="custom-budget">Your budget</label>
+        <input type="text" id="custom-budget" name="custom_budget" value="{{ form.custom_budget }}" maxlength="100"
+               placeholder="Your budget, e.g. ₹20,000 in total or $150 a day">
+      </div>
+    </fieldset>
+
+    <fieldset class="field">
+      <legend class="field-label">Travel style</legend>
+      <div class="options">
+        {% for value, ic, label in styles %}
+        <label class="option">
+          <input type="radio" name="style" value="{{ value }}"{% if value == form.style %} checked{% endif %}>
+          <span>{{ icon(ic) }}{{ label }}</span>
+        </label>
+        {% endfor %}
+      </div>
+    </fieldset>
+
+    <fieldset class="field">
+      <legend class="field-label">Who's going</legend>
+      <div class="options">
+        {% for value, ic, label in companions %}
+        <label class="option">
+          <input type="radio" name="companion" value="{{ value }}"{% if value == form.companion %} checked{% endif %}>
+          <span>{{ icon(ic) }}{{ label }}</span>
+        </label>
+        {% endfor %}
+      </div>
+    </fieldset>
   </div>
+
+  <aside class="ticket-stub" aria-hidden="true">
+    <div class="stub-top">
+      <span class="stub-brand">VoyageAI</span>
+      <span class="stub-class">
+        {% for value, ic, label in budgets %}<span data-budget="{{ value }}">{{ label }}</span>{% endfor %}
+      </span>
+    </div>
+    <dl class="stub-facts">
+      <div><dt>Trip</dt><dd>{% for value, label in durations %}<span data-duration="{{ value }}">{{ value }} day{{ 's' if value > 1 }}</span>{% endfor %}</dd></div>
+      <div><dt>Style</dt><dd>{% for value, ic, label in styles %}<span data-style="{{ value }}">{{ icon(ic) }}{{ value }}</span>{% endfor %}</dd></div>
+      <div><dt>With</dt><dd>{% for value, ic, label in companions %}<span data-companion="{{ value }}">{{ icon(ic) }}{{ 'Just me' if value == 'Solo' else value }}</span>{% endfor %}</dd></div>
+    </dl>
+    <div class="stub-barcode"></div>
+    <button type="submit" class="btn btn-primary btn-block">{{ icon('plane') }} Plan my trip</button>
+  </aside>
+</form>
+
+<section class="how">
+  <div class="how-step" data-reveal>{{ icon('pin') }}<div><h3>Pick a place</h3><p>Any city works with live AI. The ready-made cities open instantly.</p></div></div>
+  <div class="how-step" data-reveal>{{ icon('calendar') }}<div><h3>Get your days</h3><p>Morning, midday and evening stops, with cost, time and transport for each.</p></div></div>
+  <div class="how-step" data-reveal>{{ icon('bookmark') }}<div><h3>Keep it</h3><p>Log in to save plans and open them again from any device.</p></div></div>
 </section>
 {% endblock %}

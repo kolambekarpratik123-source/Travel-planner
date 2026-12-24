@@ -1,4 +1,5 @@
 """VoyageAI travel planner: a Flask app that renders every page on the server (no JavaScript)."""
+import gzip
 import json
 import os
 import secrets
@@ -27,28 +28,60 @@ DB_FILE = os.path.join(BASE_DIR, 'travel_planner.db')
 
 DURATIONS = [(1, '1 Day Express'), (2, '2 Days Weekend'), (3, '3 Days Standard'),
              (4, '4 Days Standard'), (5, '5 Days Extended'), (7, '7 Days Week-long')]
-BUDGETS = [('Budget', 'fa-coins', 'Budget'), ('Standard', 'fa-credit-card', 'Standard'),
-           ('Luxury', 'fa-crown', 'Luxury'), ('Custom', 'fa-sliders', 'Custom')]
-STYLES = [('Culture', 'fa-landmark', 'Culture & Heritage'),
-          ('Adventure', 'fa-mountain-sun', 'Adventure & Nature'),
-          ('Relaxation', 'fa-spa', 'Relaxation'),
-          ('Foodie', 'fa-utensils', 'Food & Culinary'),
-          ('Urban & Landmarks', 'fa-building', 'Urban Explorer')]
-COMPANIONS = [('Solo', 'fa-user', 'Solo Traveller'), ('Couple', 'fa-heart', 'Couple'),
-              ('Friends', 'fa-user-group', 'Friends'), ('Family', 'fa-people-roof', 'Family')]
+BUDGETS = [('Budget', 'coins', 'Budget'), ('Standard', 'card', 'Standard'),
+           ('Luxury', 'crown', 'Luxury'), ('Custom', 'sliders', 'Custom')]
+STYLES = [('Culture', 'landmark', 'Culture & Heritage'),
+          ('Adventure', 'mountain', 'Adventure & Nature'),
+          ('Relaxation', 'leaf', 'Relaxation'),
+          ('Foodie', 'utensils', 'Food & Culinary'),
+          ('Urban & Landmarks', 'building', 'Urban Explorer')]
+COMPANIONS = [('Solo', 'user', 'Solo Traveller'), ('Couple', 'heart', 'Couple'),
+              ('Friends', 'users', 'Friends'), ('Family', 'home', 'Family')]
 
+# (seconds since start, step name). A live plan usually arrives in 8-15 seconds.
 LOADING_STEPS = [
-    (0, 'Locating coordinates...', 'Finding nearby spots and hotels...'),
-    (12, 'Analyzing spots...', 'Curating sights based on your style and companions...'),
-    (30, 'Connecting routes...', 'Plotting public transit and taxi travel paths...'),
-    (50, 'Formatting itinerary...', 'Putting your days in order...'),
-    (90, 'Almost there...', 'Long trips take a little longer. Hang tight!'),
+    (0, 'Finding hotels in your budget'),
+    (3, 'Picking places that suit your style'),
+    (7, 'Putting each day in order'),
+    (11, 'Adding photos and routes'),
 ]
+LOADING_SLOW_AFTER = 25  # after this, say Gemini is busy and a backup model is being tried
 
 app = Flask(__name__)
 # Set FLASK_SECRET_KEY to keep people logged in across restarts.
 app.secret_key = os.environ.get('FLASK_SECRET_KEY') or secrets.token_hex(32)
 app.jinja_env.globals.update(valid_image=planner.valid_image)
+# Static files are cached by browsers for a year; static_url() adds the file's
+# modification time so a changed file is fetched again.
+app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 31536000
+
+
+@app.template_global()
+def static_url(filename):
+    try:
+        version = int(os.path.getmtime(os.path.join(app.static_folder, filename)))
+    except OSError:
+        version = 0
+    return url_for('static', filename=filename, v=version)
+
+
+@app.after_request
+def compress(response):
+    """Gzip pages, CSS, JavaScript and SVG. They shrink to about a fifth of their size."""
+    if (response.status_code not in (200, 400, 401, 404)
+            or 'gzip' not in request.headers.get('Accept-Encoding', '')
+            or response.mimetype not in ('text/html', 'text/css', 'text/javascript',
+                                         'application/javascript', 'image/svg+xml', 'application/json')
+            or 'Content-Encoding' in response.headers):
+        return response
+    response.direct_passthrough = False  # static files: read the file so it can be compressed
+    data = response.get_data()
+    if len(data) < 1024:
+        return response
+    response.set_data(gzip.compress(data, compresslevel=6))
+    response.headers['Content-Encoding'] = 'gzip'
+    response.headers['Vary'] = 'Accept-Encoding'
+    return response
 
 
 # ---------------------------------------------------------------- database
@@ -209,10 +242,6 @@ def _day_from_request(plan):
 def _render_plan(plan, source, *, plan_id=None, trip_id=None, notice=None):
     plan = planner.ensure_coordinates(plan)
     day = _day_from_request(plan)
-    day_plan = next((d for d in plan.get('itinerary') or [] if d.get('day') == day), None)
-    if day_plan is None and plan.get('itinerary'):
-        day_plan = plan['itinerary'][day - 1]
-    schedule = (day_plan or {}).get('schedule') or []
 
     # Extra details for each stop, from the matching spot or hotel.
     def details_for(stop_name):
@@ -223,11 +252,18 @@ def _render_plan(plan, source, *, plan_id=None, trip_id=None, notice=None):
                 return item
         return None
 
-    stops = [{'stop': s, 'details': details_for(s.get('spot'))} for s in schedule]
+    # Every day is rendered at once; the day tabs switch between them with CSS only.
+    days = []
+    for number, day_plan in enumerate(plan.get('itinerary') or [], start=1):
+        schedule = (day_plan or {}).get('schedule') or []
+        days.append({
+            'number': number,
+            'stops': [{'stop': s, 'details': details_for(s.get('spot'))} for s in schedule],
+            'map': planner.route_map(plan, schedule),
+        })
     hero_image = planner.valid_image(plan.get('hero_image'))
     return render_template(
-        'plan.html', plan=plan, source=source, day=day, stops=stops,
-        route_map=planner.route_map(plan, schedule), hero_image=hero_image,
+        'plan.html', plan=plan, source=source, day=day, days=days, hero_image=hero_image,
         plan_id=plan_id, trip_id=trip_id, notice=notice,
     )
 
@@ -322,11 +358,11 @@ def show_plan(plan_id):
     row = _load_generated(plan_id)
     if row['status'] == 'pending':
         elapsed = int(time.time() - row['created_at'])
-        title, status = LOADING_STEPS[0][1:]
-        for start, t, s in LOADING_STEPS:
-            if elapsed >= start:
-                title, status = t, s
-        return render_template('loading.html', elapsed=elapsed, title=title, status=status)
+        current = sum(1 for start, _name in LOADING_STEPS if elapsed >= start) - 1
+        # The plane moves quickly at first, then eases towards (but never reaches) the end.
+        progress = round(100 * (1 - 0.5 ** (elapsed / 6)))
+        return render_template('loading.html', plan_id=plan_id, elapsed=elapsed, steps=LOADING_STEPS, current=current,
+                               progress=min(progress, 96), slow=elapsed >= LOADING_SLOW_AFTER)
     if row['status'] == 'error':
         flash(f'Live AI generation failed: {row["error"]} Try again in a moment, '
               'or pick one of the pre-loaded cities.', 'error')
@@ -336,6 +372,13 @@ def show_plan(plan_id):
     if row['source'] == 'fallback':
         notice = ('The live AI was unavailable, so this is the pre-loaded offline plan for this city.')
     return _render_plan(json.loads(row['plan_json']), row['source'], plan_id=plan_id, notice=notice)
+
+
+@app.route('/plan/<plan_id>/status')
+def plan_status(plan_id):
+    """Polled by the loading page's script: is the plan ready yet?"""
+    row = _load_generated(plan_id)
+    return {'status': row['status']}
 
 
 @app.route('/plan/<plan_id>/save', methods=['POST'])

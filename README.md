@@ -4,9 +4,9 @@ Plan a trip to any city in seconds. Pick a destination, trip length, budget and 
 and VoyageAI uses Google Gemini to build a full day-by-day itinerary. Each plan includes hotels
 that fit the budget, the attractions worth seeing, the route between stops and local tips.
 
-Built with **Python and Flask**. Every page is rendered on the server, so the app runs without any JavaScript.
+Built with **Python and Flask**. Every page is rendered on the server and works without JavaScript; a small script (about 3 KB) adds 3D tilt, smooth loading and other touches.
 
-**[▶ Try the live demo](https://voyageai-travel-planner-ctb4.onrender.com)** (free hosting: the first visit may take about a minute to wake up, and an AI trip takes 1–2 minutes)
+**[▶ Try the live demo](https://voyageai-travel-planner-ctb4.onrender.com)** (free hosting: the first visit may take about a minute to wake up; after that an AI trip takes about 10 seconds)
 
 ![Trip planner home page](docs/screenshots/home.png)
 
@@ -33,7 +33,7 @@ Built with **Python and Flask**. Every page is rendered on the server, so the ap
 | Backend | Python 3, Flask |
 | AI | Google Gemini Flash (structured JSON output via response schema) |
 | Database | SQLite |
-| Frontend | Jinja2 templates, HTML5, CSS3 (no JavaScript) |
+| Frontend | Jinja2 templates, HTML5, CSS3, a little plain JavaScript (no frameworks) |
 | Auth | Werkzeug password hashing, Flask sessions, CSRF tokens |
 
 ## How it works
@@ -45,12 +45,18 @@ Browser form ──POST──▶ Flask /generate
                          │
                          └─ background thread ──▶ Gemini API ──▶ Wikipedia photos ──▶  SQLite
                                                                                     │
-Browser ◀── "Generating…" page (refreshes itself every 3 s) ◀────────────────────────┘
+Browser ◀── "Planning your trip" page (asks /status every second) ◀────────────────────────┘
         ◀── itinerary page (day tabs, hotels, spots, SVG route map)
 ```
 
-The Gemini call takes 1 to 2 minutes, so it runs in a background thread. While it runs, a plain HTML
-`<meta refresh>` page polls for the result. That keeps the UI responsive without any client-side code.
+The Gemini call runs in a background thread. It uses `gemini-3.5-flash-lite`, which returns a plan in
+about 7 to 10 seconds (the older `gemini-3.8-flash` took over 2 minutes). If that model is busy or retired,
+`gemini-3.1-flash-lite` and then `gemini-3.5-flash` are tried. Set `GEMINI_MODELS` (comma-separated) to put
+other models first. While it runs, the loading page asks `/plan/<id>/status` until the plan is ready;
+without JavaScript it falls back to reloading every 2 seconds.
+
+Pages stay light: icons are one cached SVG sprite, the illustration is inline SVG, and pages, CSS and
+JavaScript are gzipped and cached by the browser.
 
 ## Project structure
 
@@ -60,7 +66,7 @@ gemini_service.py   Prompt, JSON response schema and Gemini API client
 planner.py          Demo plans, photo lookup, map coordinates, SVG route data
 data/               Demo city plans and lookup tables (JSON)
 templates/          Jinja2 HTML templates
-static/             Stylesheet and images
+static/             Stylesheet, icon sprite (icons.svg) and app.js
 ```
 
 ## Run it locally
